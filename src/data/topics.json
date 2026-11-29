@@ -1,0 +1,90 @@
+[
+  {
+    "id": "tamil",
+    "name": "General Tamil (பொதுத்தமிழ்)",
+    "units": [
+      {
+        "id": "tamil_part_a",
+        "title": "பகுதி (அ) - இலக்கணம் (Grammar)",
+        "icon": "BookOpen"
+      },
+      {
+        "id": "tamil_part_b",
+        "title": "பகுதி (ஆ) - இலக்கியம் (Literature - திருக்குறள், எட்டுத்தொகை)",
+        "icon": "Scroll"
+      },
+      {
+        "id": "tamil_part_c",
+        "title": "பகுதி (இ) - தமிழ் அறிஞர்களும் தமிழ்த் தொண்டும் (Scholars & Service)",
+        "icon": "Award"
+      }
+    ]
+  },
+  {
+    "id": "gs",
+    "name": "General Studies (பொது அறிவு)",
+    "units": [
+      {
+        "id": "gs_history",
+        "title": "வரலாறு மற்றும் பண்பாடு (History & Culture)",
+        "icon": "Landmark"
+      },
+      {
+        "id": "gs_polity",
+        "title": "இந்திய ஆட்சியியல் (Indian Polity & Constitution)",
+        "icon": "Scale"
+      },
+      {
+        "id": "gs_unit8",
+        "title": "அலகு 8: தமிழ்நாடு வரலாறு, மரபு, பண்பாடு (Unit 8)",
+        "icon": "Flame"
+      },
+      {
+        "id": "gs_unit9",
+        "title": "அலகு 9: தமிழகத்தில் வளர்ச்சி நிர்வாகம் (Unit 9 Development Admin)",
+        "icon": "Building2"
+      },
+      {
+        "id": "gs_geography",
+        "title": "இந்திய மற்றும் தமிழ்நாடு புவியியல் (Geography)",
+        "icon": "Globe"
+      },
+      {
+        "id": "gs_economy",
+        "title": "இந்தியப் பொருளாதாரம் (Indian Economy)",
+        "icon": "TrendingUp"
+      },
+      {
+        "id": "gs_science",
+        "title": "பொது அறிவியல் (General Science)",
+        "icon": "Atom"
+      }
+    ]
+  },
+  {
+    "id": "maths",
+    "name": "Aptitude & Mental Ability (கணிதம் & திறனறிதல்)",
+    "units": [
+      {
+        "id": "math_hcf",
+        "title": "HCF & LCM (மீ.பொ.வ & மீ.பொ.ம)",
+        "icon": "Calculator"
+      },
+      {
+        "id": "math_pct",
+        "title": "Percentages & Ratio (சதவீதம் & விகிதம்)",
+        "icon": "PieChart"
+      },
+      {
+        "id": "math_interest",
+        "title": "Simple & Compound Interest (வட்டி கணக்குகள்)",
+        "icon": "Coins"
+      },
+      {
+        "id": "math_reasoning",
+        "title": "Logical & Mental Ability (திறனறிதல் வினாக்கள்)",
+        "icon": "BrainCircuit"
+      }
+    ]
+  }
+]
