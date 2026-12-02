@@ -11,6 +11,15 @@ node_modules
 dist
 dist-ssr
 *.local
+__pycache__/
+*.pyc
+backend/tnpsc.db
+backend/tnpsc.db-wal
+backend/tnpsc.db-shm
+backend/uploads/
+.vercel
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*
