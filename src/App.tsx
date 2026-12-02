@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { Navbar } from './components/Navbar';
+import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { RoomsPage } from './pages/RoomsPage';
 import { ExamEnginePage } from './pages/ExamEnginePage';
@@ -7,48 +9,167 @@ import { ExamResultPage } from './pages/ExamResultPage';
 import { ExamHistoryPage } from './pages/ExamHistoryPage';
 import { StudyPlanPage } from './pages/StudyPlanPage';
 import { LearningVaultPage } from './pages/LearningVaultPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 import questionsRaw from './data/questions.json';
 import oneLinersRaw from './data/one_liners.json';
-import { Question, OneLiner, Room, ExamAttempt, StudyPlanTarget } from './types';
-import { 
-  getExamHistory, 
-  saveExamAttempt, 
-  clearExamHistory, 
-  getStudyTargets, 
-  saveStudyTargets, 
-  getStarredOneLiners, 
-  toggleStarOneLiner, 
-  getCustomRooms, 
-  saveCustomRoom,
-  getWeakTopicsFromHistory
-} from './utils/storage';
+import {
+  Question,
+  OneLiner,
+  Room,
+  ExamAttempt,
+  StudyPlanTarget,
+  AuthUser,
+  AdminExamAttempt,
+} from './types';
+import { authApi, getStoredToken, setStoredToken, userDataApi } from './utils/api';
 
-const allQuestions: Question[] = questionsRaw as Question[];
+const baseQuestions: Question[] = questionsRaw as Question[];
 const allOneLiners: OneLiner[] = oneLinersRaw as OneLiner[];
 
+const createDefaultTargets = (): StudyPlanTarget => ({
+  dailyQuestionTarget: 100,
+  completedQuestionsToday: 0,
+  weeklyTestsTarget: 5,
+  completedTestsThisWeek: 0,
+  targetExam: 'Group 4',
+  targetExamDate: '2026-12-15',
+  streakDays: 1,
+  lastActiveDate: new Date().toISOString().split('T')[0],
+  masteredTopics: [],
+  focusTopics: ['Unit 8: Tamil Society & Heritage', 'Percentages', 'இலக்கியமும் கவிஞர்களும்'],
+});
+
+const computeWeakTopics = (attempts: ExamAttempt[]) => {
+  const map: { [topic: string]: { total: number; correct: number } } = {};
+  attempts.forEach((h) => {
+    h.topicBreakdown?.forEach((t) => {
+      if (!map[t.topic]) {
+        map[t.topic] = { total: 0, correct: 0 };
+      }
+      map[t.topic].total += t.total;
+      map[t.topic].correct += t.correct;
+    });
+  });
+
+  return Object.entries(map)
+    .map(([topic, stats]) => ({
+      topic,
+      total: stats.total,
+      correct: stats.correct,
+      accuracy: Math.round((stats.correct / (stats.total || 1)) * 100),
+    }))
+    .filter((item) => item.total >= 3)
+    .sort((a, b) => a.accuracy - b.accuracy);
+};
+
 export const App: React.FC = () => {
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [activeRoom, setActiveRoom] = useState<Room | null>(null);
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
-  const [currentResultAttempt, setCurrentResultAttempt] = useState<ExamAttempt | null>(null);
+  const [currentResultAttempt, setCurrentResultAttempt] = useState<AdminExamAttempt | null>(null);
+  const [resultReturnTab, setResultReturnTab] = useState<'history' | 'admin'>('history');
 
-  // Storage state
+  // Dynamic bank & rooms (base JSON + admin uploaded PDFs)
+  const [allQuestions, setAllQuestions] = useState<Question[]>(baseQuestions);
+  const [sharedRooms, setSharedRooms] = useState<Room[]>([]);
+
+  // Per-user storage state synced with backend
   const [history, setHistory] = useState<ExamAttempt[]>([]);
-  const [studyTargets, setStudyTargets] = useState<StudyPlanTarget>(getStudyTargets());
+  const [studyTargets, setStudyTargets] = useState<StudyPlanTarget>(createDefaultTargets());
   const [starredIds, setStarredIds] = useState<string[]>([]);
   const [customRooms, setCustomRooms] = useState<Room[]>([]);
-  const [weakTopics, setWeakTopics] = useState<{ topic: string; total: number; correct: number; accuracy: number }[]>([]);
+  const [weakTopics, setWeakTopics] = useState<
+    { topic: string; total: number; correct: number; accuracy: number }[]
+  >([]);
 
-  useEffect(() => {
-    setHistory(getExamHistory());
-    setStudyTargets(getStudyTargets());
-    setStarredIds(getStarredOneLiners());
-    setCustomRooms(getCustomRooms());
-    setWeakTopics(getWeakTopicsFromHistory());
+  const refreshExtraQuestions = useCallback(async () => {
+    try {
+      const extra = await userDataApi.getExtraQuestions();
+      const map = new Map<string, Question>();
+      for (const q of extra.questions) {
+        map.set(q.id, q);
+      }
+      for (const q of baseQuestions) {
+        if (!map.has(q.id)) {
+          map.set(q.id, q);
+        }
+      }
+      setAllQuestions(Array.from(map.values()));
+      setSharedRooms(extra.sharedRooms || []);
+    } catch (e) {
+      console.error('Failed to load extra questions', e);
+    }
   }, []);
 
-  // Helper to shuffle questions
+  const loadAuthenticatedWorkspace = useCallback(async () => {
+    const [userData] = await Promise.all([userDataApi.getAll(), refreshExtraQuestions()]);
+    const loadedHistory = userData.history || [];
+    setHistory(loadedHistory);
+    setWeakTopics(computeWeakTopics(loadedHistory));
+
+    const loadedTargets = userData.studyTargets || createDefaultTargets();
+    const today = new Date().toISOString().split('T')[0];
+    if (loadedTargets.lastActiveDate !== today) {
+      const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+      const isConsecutive = loadedTargets.lastActiveDate === yesterday;
+      const updatedTargets: StudyPlanTarget = {
+        ...loadedTargets,
+        streakDays: isConsecutive ? loadedTargets.streakDays + 1 : 1,
+        completedQuestionsToday: 0,
+        lastActiveDate: today,
+      };
+      setStudyTargets(updatedTargets);
+      userDataApi.saveTargets(updatedTargets).catch(() => {});
+    } else {
+      setStudyTargets(loadedTargets);
+    }
+
+    setStarredIds(userData.starredIds || []);
+    setCustomRooms(userData.customRooms || []);
+  }, [refreshExtraQuestions]);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      const token = getStoredToken();
+      if (!token) {
+        setAuthChecking(false);
+        return;
+      }
+      try {
+        const res = await authApi.me();
+        setCurrentUser(res.user);
+        await loadAuthenticatedWorkspace();
+      } catch {
+        setStoredToken(null);
+        setCurrentUser(null);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+    initAuth();
+  }, [loadAuthenticatedWorkspace]);
+
+  const handleAuthSuccess = async (user: AuthUser) => {
+    setCurrentUser(user);
+    setCurrentTab('dashboard');
+    await loadAuthenticatedWorkspace();
+  };
+
+  const handleLogout = async () => {
+    await authApi.logout();
+    setCurrentUser(null);
+    setHistory([]);
+    setCustomRooms([]);
+    setStarredIds([]);
+    setCurrentResultAttempt(null);
+    setActiveRoom(null);
+    setCurrentTab('dashboard');
+  };
+
   const shuffleArray = <T,>(array: T[]): T[] => {
     const copy = [...array];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -62,30 +183,35 @@ export const App: React.FC = () => {
     const targetCount = room.questionCount || 100;
     let selected: Question[] = [];
 
-    if (room.id === 'room-full-mock' && !room.subjectFilter && !room.topicFilter) {
-      // Balanced 100-question mock: 40 General Tamil + 40 General Studies + 20 Aptitude
-      const tamilPool = shuffleArray(allQuestions.filter(q => q.subject === 'General Tamil'));
-      const gsPool = shuffleArray(allQuestions.filter(q => q.subject === 'General Studies'));
-      const mathsPool = shuffleArray(allQuestions.filter(q => q.subject === 'Aptitude & Mental Ability'));
+    if (room.uploadId) {
+      const pdfPool = shuffleArray(allQuestions.filter((q) => q.upload_id === room.uploadId));
+      selected = pdfPool.slice(0, Math.min(targetCount, pdfPool.length));
+    } else if (room.id === 'room-full-mock' && !room.subjectFilter && !room.topicFilter) {
+      const tamilPool = shuffleArray(allQuestions.filter((q) => q.subject === 'General Tamil'));
+      const gsPool = shuffleArray(allQuestions.filter((q) => q.subject === 'General Studies'));
+      const mathsPool = shuffleArray(
+        allQuestions.filter((q) => q.subject === 'Aptitude & Mental Ability')
+      );
 
-      selected = [
+      selected = shuffleArray([
         ...tamilPool.slice(0, 40),
         ...gsPool.slice(0, 40),
         ...mathsPool.slice(0, 20),
-      ];
-      selected = shuffleArray(selected);
+      ]);
     } else {
       let pool = allQuestions;
 
       if (room.subjectFilter) {
-        pool = pool.filter(q => q.subject.toLowerCase() === room.subjectFilter?.toLowerCase());
+        pool = pool.filter((q) => q.subject.toLowerCase() === room.subjectFilter?.toLowerCase());
       }
 
       if (room.topicFilter) {
         if (room.topicFilter.includes('Unit 8') && room.topicFilter.includes('Unit 9')) {
-          pool = pool.filter(q => q.topic.includes('Unit 8') || q.topic.includes('Unit 9'));
+          pool = pool.filter((q) => q.topic.includes('Unit 8') || q.topic.includes('Unit 9'));
         } else {
-          pool = pool.filter(q => q.topic.toLowerCase().includes(room.topicFilter?.toLowerCase() || ''));
+          pool = pool.filter((q) =>
+            q.topic.toLowerCase().includes(room.topicFilter?.toLowerCase() || '')
+          );
         }
       }
 
@@ -96,10 +222,9 @@ export const App: React.FC = () => {
       const shuffled = shuffleArray(pool);
       selected = shuffled.slice(0, Math.min(targetCount, shuffled.length));
 
-      // Top up without duplicates if a narrow topic pool has fewer than targetCount questions
       if (selected.length < targetCount) {
-        const usedIds = new Set(selected.map(q => q.id));
-        const fallbackPool = shuffleArray(allQuestions.filter(q => !usedIds.has(q.id)));
+        const usedIds = new Set(selected.map((q) => q.id));
+        const fallbackPool = shuffleArray(allQuestions.filter((q) => !usedIds.has(q.id)));
         selected = [...selected, ...fallbackPool.slice(0, targetCount - selected.length)];
       }
     }
@@ -111,16 +236,21 @@ export const App: React.FC = () => {
 
   const handleStartRemedialTest = (topics: string[]) => {
     const targetCount = 100;
-    const lowerTopics = topics.map(t => t.toLowerCase());
+    const lowerTopics = topics.map((t) => t.toLowerCase());
     const matchingPool = shuffleArray(
-      allQuestions.filter(q =>
-        lowerTopics.some(lt => q.topic.toLowerCase().includes(lt) || q.subject.toLowerCase().includes(lt))
+      allQuestions.filter((q) =>
+        lowerTopics.some(
+          (lt) => q.topic.toLowerCase().includes(lt) || q.subject.toLowerCase().includes(lt)
+        )
       )
     );
 
-    const usedIds = new Set(matchingPool.map(q => q.id));
-    const remainingPool = shuffleArray(allQuestions.filter(q => !usedIds.has(q.id)));
-    const combined = [...matchingPool, ...remainingPool].slice(0, Math.min(targetCount, allQuestions.length));
+    const usedIds = new Set(matchingPool.map((q) => q.id));
+    const remainingPool = shuffleArray(allQuestions.filter((q) => !usedIds.has(q.id)));
+    const combined = [...matchingPool, ...remainingPool].slice(
+      0,
+      Math.min(targetCount, allQuestions.length)
+    );
 
     const remedialRoom: Room = {
       id: `remedial_${Date.now()}`,
@@ -139,16 +269,51 @@ export const App: React.FC = () => {
     setCurrentTab('exam');
   };
 
-  const handleFinishExam = (attempt: ExamAttempt) => {
-    saveExamAttempt(attempt);
-    setHistory(getExamHistory());
-    setStudyTargets(getStudyTargets());
-    setWeakTopics(getWeakTopicsFromHistory());
+  const handleFinishExam = async (attempt: ExamAttempt) => {
+    const updatedHistory = [attempt, ...history];
+    const newFocus = new Set(studyTargets.focusTopics);
+    const newMastered = new Set(studyTargets.masteredTopics);
+
+    attempt.topicBreakdown?.forEach((t) => {
+      if (t.needsFocus || t.accuracy < 60) {
+        newFocus.add(t.topic);
+        newMastered.delete(t.topic);
+      } else if (t.accuracy >= 80) {
+        newMastered.add(t.topic);
+        newFocus.delete(t.topic);
+      }
+    });
+
+    const updatedTargets: StudyPlanTarget = {
+      ...studyTargets,
+      completedQuestionsToday: studyTargets.completedQuestionsToday + attempt.totalQuestions,
+      completedTestsThisWeek: studyTargets.completedTestsThisWeek + 1,
+      focusTopics: Array.from(newFocus),
+      masteredTopics: Array.from(newMastered),
+    };
+
+    setHistory(updatedHistory);
+    setStudyTargets(updatedTargets);
+    setWeakTopics(computeWeakTopics(updatedHistory));
+    setResultReturnTab('history');
+    setCurrentResultAttempt(attempt);
+    setCurrentTab('result');
+
+    try {
+      await userDataApi.saveAttempt(attempt, updatedTargets);
+    } catch (e) {
+      console.error('Failed to persist exam attempt to backend', e);
+    }
+  };
+
+  const handleViewAttempt = (attempt: ExamAttempt) => {
+    setResultReturnTab('history');
     setCurrentResultAttempt(attempt);
     setCurrentTab('result');
   };
 
-  const handleViewAttempt = (attempt: ExamAttempt) => {
+  const handleInspectAdminAttempt = (attempt: AdminExamAttempt) => {
+    setResultReturnTab('admin');
     setCurrentResultAttempt(attempt);
     setCurrentTab('result');
   };
@@ -172,35 +337,69 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleClearHistory = () => {
-    clearExamHistory();
+  const handleClearHistory = async () => {
     setHistory([]);
     setWeakTopics([]);
+    try {
+      await userDataApi.clearAttempts();
+    } catch (e) {
+      console.error('Failed to clear history', e);
+    }
   };
 
-  const handleSaveCustomRoom = (room: Room) => {
-    saveCustomRoom(room);
-    setCustomRooms(getCustomRooms());
+  const handleSaveCustomRoom = async (room: Room) => {
+    const updated = [room, ...customRooms];
+    setCustomRooms(updated);
+    try {
+      await userDataApi.saveCustomRooms(updated);
+    } catch (e) {
+      console.error('Failed to save custom room', e);
+    }
   };
 
-  const handleToggleStar = (id: string) => {
-    const updated = toggleStarOneLiner(id);
+  const handleToggleStar = async (id: string) => {
+    const updated = starredIds.includes(id)
+      ? starredIds.filter((x) => x !== id)
+      : [...starredIds, id];
     setStarredIds(updated);
+    try {
+      await userDataApi.saveStarred(updated);
+    } catch (e) {
+      console.error('Failed to save starred state', e);
+    }
   };
 
-  const handleUpdateTargets = (targets: StudyPlanTarget) => {
-    saveStudyTargets(targets);
+  const handleUpdateTargets = async (targets: StudyPlanTarget) => {
     setStudyTargets(targets);
+    try {
+      await userDataApi.saveTargets(targets);
+    } catch (e) {
+      console.error('Failed to save targets', e);
+    }
   };
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-slate-600">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+        <p className="text-sm font-semibold">Loading TNPSC Platform...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <LoginPage onAuthSuccess={handleAuthSuccess} />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
-      {/* Hide Navbar during active Exam Engine for full distraction-free focus */}
       {currentTab !== 'exam' && (
-        <Navbar 
-          currentTab={currentTab} 
-          setCurrentTab={setCurrentTab} 
-          studyTargets={studyTargets} 
+        <Navbar
+          currentTab={currentTab}
+          setCurrentTab={setCurrentTab}
+          studyTargets={studyTargets}
+          currentUser={currentUser}
+          onLogout={handleLogout}
         />
       )}
 
@@ -222,6 +421,7 @@ export const App: React.FC = () => {
           <RoomsPage
             onSelectRoom={handleSelectRoom}
             customRooms={customRooms}
+            sharedRooms={sharedRooms}
             onSaveCustomRoom={handleSaveCustomRoom}
           />
         )}
@@ -236,12 +436,34 @@ export const App: React.FC = () => {
         )}
 
         {currentTab === 'result' && currentResultAttempt && (
-          <ExamResultPage
-            attempt={currentResultAttempt}
-            onRetakeRoom={handleRetakeRoom}
-            onStartRemedialTest={handleStartRemedialTest}
-            onNavigateTab={setCurrentTab}
-          />
+          <div className="space-y-4">
+            {resultReturnTab === 'admin' && currentUser.role === 'admin' && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-900">
+                  <ShieldCheck className="w-4 h-4 text-amber-700" />
+                  <span>
+                    Admin Inspection Mode: Viewing test sheet for{' '}
+                    {currentResultAttempt.user?.fullName || 'Student'} (@
+                    {currentResultAttempt.user?.username || 'user'})
+                  </span>
+                </div>
+                <button
+                  onClick={() => setCurrentTab('admin')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-amber-800"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Admin Dashboard</span>
+                </button>
+              </div>
+            )}
+
+            <ExamResultPage
+              attempt={currentResultAttempt}
+              onRetakeRoom={handleRetakeRoom}
+              onStartRemedialTest={handleStartRemedialTest}
+              onNavigateTab={setCurrentTab}
+            />
+          </div>
         )}
 
         {currentTab === 'history' && (
@@ -281,7 +503,7 @@ export const App: React.FC = () => {
             starredIds={starredIds}
             onToggleStar={handleToggleStar}
             onStartCategoryTest={(subject) => {
-              const matchingRoom = customRooms.find(r => r.subjectFilter === subject) || {
+              const matchingRoom = customRooms.find((r) => r.subjectFilter === subject) || {
                 id: `quick_${Date.now()}`,
                 title: `${subject} Practice Test`,
                 title_tamil: `${subject} பயிற்சித் தேர்வு`,
@@ -293,8 +515,20 @@ export const App: React.FC = () => {
                 icon: 'Zap',
                 badge: 'Post-Study 100Q',
               };
-              handleSelectRoom({ ...(matchingRoom as Room), questionCount: 100, durationMinutes: 90 });
+              handleSelectRoom({
+                ...(matchingRoom as Room),
+                questionCount: 100,
+                durationMinutes: 90,
+              });
             }}
+          />
+        )}
+
+        {currentTab === 'admin' && currentUser.role === 'admin' && (
+          <AdminDashboardPage
+            currentUser={currentUser}
+            onInspectAttempt={handleInspectAdminAttempt}
+            onQuestionsUpdated={refreshExtraQuestions}
           />
         )}
       </main>

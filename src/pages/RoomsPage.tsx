@@ -12,7 +12,8 @@ import {
   HelpCircle, 
   ArrowRight,
   ShieldCheck,
-  Search
+  Search,
+  FileText
 } from 'lucide-react';
 import { Room } from '../types';
 import { PRESET_ROOMS } from '../data/rooms';
@@ -20,12 +21,14 @@ import { PRESET_ROOMS } from '../data/rooms';
 interface RoomsPageProps {
   onSelectRoom: (room: Room) => void;
   customRooms: Room[];
+  sharedRooms?: Room[];
   onSaveCustomRoom: (room: Room) => void;
 }
 
 export const RoomsPage: React.FC<RoomsPageProps> = ({
   onSelectRoom,
   customRooms,
+  sharedRooms = [],
   onSaveCustomRoom,
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -40,7 +43,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
   const [newRoomQCount, setNewRoomQCount] = useState<number>(100);
   const [newRoomDuration, setNewRoomDuration] = useState<number>(90);
 
-  const allRooms = [...customRooms, ...PRESET_ROOMS];
+  const allRooms = [...sharedRooms, ...customRooms, ...PRESET_ROOMS];
 
   // Filtering
   const filteredRooms = allRooms.filter((r) => {
@@ -210,6 +213,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
             Award,
             Zap,
             Hash,
+            FileText,
           };
           const IconComponent = iconMap[room.icon] || BookOpen;
 

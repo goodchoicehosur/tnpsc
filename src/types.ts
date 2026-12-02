@@ -12,6 +12,79 @@ export interface Question {
   explanation: string;
   explanation_tamil?: string;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+  upload_id?: string;
+}
+
+export type UserRole = 'admin' | 'user';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: string;
+  lastLogin: string;
+}
+
+export interface AdminUserSummary extends AuthUser {
+  stats: {
+    attemptCount: number;
+    totalQuestionsAnswered: number;
+    totalCorrect: number;
+    avgAccuracy: number;
+    bestAccuracy: number;
+    lastExamDate: string;
+  };
+}
+
+export interface AdminOverview {
+  totalUsers: number;
+  studentUsers: number;
+  totalAttempts: number;
+  totalQuestionsAnswered: number;
+  totalCorrectAnswers: number;
+  overallAccuracy: number;
+  uploadedPdfsCount: number;
+  uploadedQuestionsCount: number;
+  totalBankQuestions: number;
+}
+
+export interface AdminUploadReport {
+  file: string;
+  blocks: number;
+  added: number;
+  duplicates: number;
+  rejected: number;
+  note?: string;
+}
+
+export interface AdminPdfUpload {
+  id: string;
+  filename: string;
+  mode: string;
+  defaultTopic: string;
+  uploadedBy: number;
+  uploadedByName: string;
+  filesProcessed: number;
+  blocksFound: number;
+  addedCount: number;
+  duplicateCount: number;
+  rejectedCount: number;
+  bySubject: Record<string, number>;
+  fileReports: AdminUploadReport[];
+  roomId: string;
+  createdAt: string;
+}
+
+export interface AdminExamAttempt extends ExamAttempt {
+  user?: {
+    id: number;
+    username: string;
+    fullName: string;
+    role: UserRole;
+  };
 }
 
 export interface OneLiner {
@@ -38,6 +111,7 @@ export interface Room {
   icon: string;
   badge: string;
   roomCode?: string;
+  uploadId?: string;
 }
 
 export interface TopicBreakdown {
