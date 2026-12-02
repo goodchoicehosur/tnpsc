@@ -191,7 +191,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             className="self-start sm:self-auto bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-rose-600/20 flex items-center gap-2 active:scale-95 transition-all"
           >
             <BrainCircuit className="w-4 h-4" />
-            <span>பலவீனப் பகுதிகளில் 15 வினா பயிற்சி தேர்வு</span>
+            <span>பலவீனப் பகுதிகளில் 100 வினா பயிற்சி தேர்வு</span>
           </button>
         </div>
 

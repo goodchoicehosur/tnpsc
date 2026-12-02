@@ -37,8 +37,8 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [newRoomTitleTamil, setNewRoomTitleTamil] = useState('');
   const [newRoomSubject, setNewRoomSubject] = useState<'All' | 'General Tamil' | 'General Studies' | 'Aptitude & Mental Ability'>('All');
-  const [newRoomQCount, setNewRoomQCount] = useState<number>(25);
-  const [newRoomDuration, setNewRoomDuration] = useState<number>(25);
+  const [newRoomQCount, setNewRoomQCount] = useState<number>(100);
+  const [newRoomDuration, setNewRoomDuration] = useState<number>(90);
 
   const allRooms = [...customRooms, ...PRESET_ROOMS];
 
@@ -92,10 +92,10 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
         id: `adhoc-${Date.now()}`,
         title: `Room: ${joinCodeInput.toUpperCase()}`,
         title_tamil: `அறை குறியீடு: ${joinCodeInput.toUpperCase()}`,
-        description: 'குறியீடு மூலம் இணைக்கப்பட்ட சிறப்பு தேர்வு அரங்கம்.',
+        description: 'குறியீடு மூலம் இணைக்கப்பட்ட 100 வினா சிறப்புத் தேர்வு அரங்கம்.',
         category: 'custom',
-        durationMinutes: 30,
-        questionCount: 30,
+        durationMinutes: 90,
+        questionCount: 100,
         icon: 'Hash',
         badge: joinCodeInput.toUpperCase(),
         roomCode: joinCodeInput.toUpperCase(),
@@ -337,11 +337,11 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
                     onChange={(e) => setNewRoomQCount(Number(e.target.value))}
                     className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
                   >
-                    <option value={10}>10 வினாக்கள் (Quick)</option>
-                    <option value={20}>20 வினாக்கள்</option>
-                    <option value={30}>30 வினாக்கள்</option>
+                    <option value={100}>100 வினாக்கள் (Full Test)</option>
+                    <option value={75}>75 வினாக்கள்</option>
                     <option value={50}>50 வினாக்கள்</option>
-                    <option value={75}>75 வினாக்கள் (Standard)</option>
+                    <option value={30}>30 வினாக்கள்</option>
+                    <option value={20}>20 வினாக்கள்</option>
                   </select>
                 </div>
 
@@ -354,11 +354,10 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({
                     onChange={(e) => setNewRoomDuration(Number(e.target.value))}
                     className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
                   >
-                    <option value={10}>10 நிமிடங்கள்</option>
-                    <option value={15}>15 நிமிடங்கள்</option>
-                    <option value={25}>25 நிமிடங்கள்</option>
-                    <option value={45}>45 நிமிடங்கள்</option>
                     <option value={60}>60 நிமிடங்கள்</option>
+                    <option value={75}>75 நிமிடங்கள்</option>
+                    <option value={90}>90 நிமிடங்கள் (Standard)</option>
+                    <option value={100}>100 நிமிடங்கள்</option>
                   </select>
                 </div>
               </div>

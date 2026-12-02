@@ -8,7 +8,7 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_TARGETS: StudyPlanTarget = {
-  dailyQuestionTarget: 40,
+  dailyQuestionTarget: 100,
   completedQuestionsToday: 0,
   weeklyTestsTarget: 5,
   completedTestsThisWeek: 0,

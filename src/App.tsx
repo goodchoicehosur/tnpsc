@@ -59,55 +59,83 @@ export const App: React.FC = () => {
   };
 
   const handleSelectRoom = (room: Room) => {
-    let pool = allQuestions;
+    const targetCount = room.questionCount || 100;
+    let selected: Question[] = [];
 
-    if (room.subjectFilter) {
-      pool = pool.filter(q => q.subject.toLowerCase() === room.subjectFilter?.toLowerCase());
+    if (room.id === 'room-full-mock' && !room.subjectFilter && !room.topicFilter) {
+      // Balanced 100-question mock: 40 General Tamil + 40 General Studies + 20 Aptitude
+      const tamilPool = shuffleArray(allQuestions.filter(q => q.subject === 'General Tamil'));
+      const gsPool = shuffleArray(allQuestions.filter(q => q.subject === 'General Studies'));
+      const mathsPool = shuffleArray(allQuestions.filter(q => q.subject === 'Aptitude & Mental Ability'));
+
+      selected = [
+        ...tamilPool.slice(0, 40),
+        ...gsPool.slice(0, 40),
+        ...mathsPool.slice(0, 20),
+      ];
+      selected = shuffleArray(selected);
+    } else {
+      let pool = allQuestions;
+
+      if (room.subjectFilter) {
+        pool = pool.filter(q => q.subject.toLowerCase() === room.subjectFilter?.toLowerCase());
+      }
+
+      if (room.topicFilter) {
+        if (room.topicFilter.includes('Unit 8') && room.topicFilter.includes('Unit 9')) {
+          pool = pool.filter(q => q.topic.includes('Unit 8') || q.topic.includes('Unit 9'));
+        } else {
+          pool = pool.filter(q => q.topic.toLowerCase().includes(room.topicFilter?.toLowerCase() || ''));
+        }
+      }
+
+      if (pool.length === 0) {
+        pool = allQuestions;
+      }
+
+      const shuffled = shuffleArray(pool);
+      selected = shuffled.slice(0, Math.min(targetCount, shuffled.length));
+
+      // Top up without duplicates if a narrow topic pool has fewer than targetCount questions
+      if (selected.length < targetCount) {
+        const usedIds = new Set(selected.map(q => q.id));
+        const fallbackPool = shuffleArray(allQuestions.filter(q => !usedIds.has(q.id)));
+        selected = [...selected, ...fallbackPool.slice(0, targetCount - selected.length)];
+      }
     }
 
-    if (room.topicFilter) {
-      pool = pool.filter(q => q.topic.toLowerCase().includes(room.topicFilter?.toLowerCase() || ''));
-    }
-
-    if (pool.length === 0) {
-      pool = allQuestions;
-    }
-
-    const shuffled = shuffleArray(pool);
-    const selected = shuffled.slice(0, Math.min(room.questionCount, shuffled.length));
-
-    setActiveRoom(room);
+    setActiveRoom({ ...room, questionCount: selected.length });
     setExamQuestions(selected);
     setCurrentTab('exam');
   };
 
   const handleStartRemedialTest = (topics: string[]) => {
+    const targetCount = 100;
     const lowerTopics = topics.map(t => t.toLowerCase());
-    let pool = allQuestions.filter(q => 
-      lowerTopics.some(lt => q.topic.toLowerCase().includes(lt) || q.subject.toLowerCase().includes(lt))
+    const matchingPool = shuffleArray(
+      allQuestions.filter(q =>
+        lowerTopics.some(lt => q.topic.toLowerCase().includes(lt) || q.subject.toLowerCase().includes(lt))
+      )
     );
 
-    if (pool.length < 5) {
-      pool = allQuestions;
-    }
-
-    const shuffled = shuffleArray(pool);
-    const selected = shuffled.slice(0, Math.min(15, shuffled.length));
+    const usedIds = new Set(matchingPool.map(q => q.id));
+    const remainingPool = shuffleArray(allQuestions.filter(q => !usedIds.has(q.id)));
+    const combined = [...matchingPool, ...remainingPool].slice(0, Math.min(targetCount, allQuestions.length));
 
     const remedialRoom: Room = {
       id: `remedial_${Date.now()}`,
       title: 'Targeted Remedial Practice Quiz',
       title_tamil: 'பலவீனப் பகுதி சிறப்பு பயிற்சி தேர்வு',
-      description: `கவனம் செலுத்த வேண்டிய தலைப்புகள்: ${topics.slice(0, 2).join(', ')}`,
+      description: `கவனம் செலுத்த வேண்டிய தலைப்புகள்: ${topics.slice(0, 2).join(', ')} (${combined.length} வினாக்கள்)`,
       category: 'custom',
-      durationMinutes: 15,
-      questionCount: selected.length,
+      durationMinutes: 90,
+      questionCount: combined.length,
       icon: 'BrainCircuit',
-      badge: 'Focus Quiz',
+      badge: 'Focus 100Q Quiz',
     };
 
     setActiveRoom(remedialRoom);
-    setExamQuestions(selected);
+    setExamQuestions(combined);
     setCurrentTab('exam');
   };
 
@@ -127,16 +155,16 @@ export const App: React.FC = () => {
 
   const handleRetakeRoom = () => {
     if (activeRoom) {
-      handleSelectRoom(activeRoom);
+      handleSelectRoom({ ...activeRoom, questionCount: 100 });
     } else if (currentResultAttempt) {
       const room: Room = {
         id: currentResultAttempt.roomId,
         title: currentResultAttempt.roomTitle,
         title_tamil: currentResultAttempt.roomTitleTamil,
-        description: 'Re-attempted test session',
+        description: 'Re-attempted 100-question test session',
         category: 'custom',
-        durationMinutes: 30,
-        questionCount: currentResultAttempt.totalQuestions,
+        durationMinutes: 90,
+        questionCount: 100,
         icon: 'RotateCcw',
         badge: 'Retake',
       };
@@ -226,10 +254,10 @@ export const App: React.FC = () => {
                 id: att.roomId,
                 title: att.roomTitle,
                 title_tamil: att.roomTitleTamil,
-                description: 'Re-attempted test session',
+                description: 'Re-attempted 100-question test session',
                 category: 'custom',
-                durationMinutes: 30,
-                questionCount: att.totalQuestions,
+                durationMinutes: 90,
+                questionCount: 100,
                 icon: 'RotateCcw',
                 badge: 'Retake',
               };
@@ -257,15 +285,15 @@ export const App: React.FC = () => {
                 id: `quick_${Date.now()}`,
                 title: `${subject} Practice Test`,
                 title_tamil: `${subject} பயிற்சித் தேர்வு`,
-                description: 'கற்றலுக்குப் பின் உடனே பயிற்சி செய்யும் வினாடி வினா',
+                description: 'கற்றலுக்குப் பின் உடனே பயிற்சி செய்யும் 100 வினாக்கள் கொண்ட தேர்வு',
                 category: 'custom',
                 subjectFilter: subject,
-                durationMinutes: 20,
-                questionCount: 20,
+                durationMinutes: 90,
+                questionCount: 100,
                 icon: 'Zap',
-                badge: 'Post-Study Quiz',
+                badge: 'Post-Study 100Q',
               };
-              handleSelectRoom(matchingRoom as Room);
+              handleSelectRoom({ ...(matchingRoom as Room), questionCount: 100, durationMinutes: 90 });
             }}
           />
         )}
