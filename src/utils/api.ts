@@ -53,6 +53,11 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error(
+        'File exceeds Vercel 4.5 MB request limit. Please upload individual PDFs (< 4 MB each) instead of a large ZIP.'
+      );
+    }
     throw new Error(data?.error || `Request failed (${res.status})`);
   }
   return data as T;

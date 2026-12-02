@@ -57,13 +57,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [attemptSearch, setAttemptSearch] = useState('');
   const [userSearch, setUserSearch] = useState('');
 
-  // PDF Upload state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  // PDF Upload state (supports selecting multiple PDFs or a ZIP)
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadMode, setUploadMode] = useState<string>('auto');
   const [defaultTopic, setDefaultTopic] = useState<string>('');
   const [createRoom, setCreateRoom] = useState<boolean>(true);
   const [roomTitle, setRoomTitle] = useState<string>('');
   const [uploading, setUploading] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<{
     upload: AdminPdfUpload;
     previewQuestions: Question[];
@@ -112,32 +113,65 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
-      setUploadError('Please choose a .pdf or .zip file first.');
+    if (selectedFiles.length === 0) {
+      setUploadError('Please choose one or more .pdf files (or a .zip archive) first.');
       return;
     }
     setUploadError(null);
     setUploadResult(null);
     setUploading(true);
     try {
-      const res = await adminApi.uploadPdf({
-        file: selectedFile,
-        mode: uploadMode,
-        defaultTopic,
-        createRoom,
-        roomTitle: roomTitle.trim(),
-      });
-      setUploadResult({
-        upload: res.upload,
-        previewQuestions: res.previewQuestions,
-      });
-      setSelectedFile(null);
+      let totalAdded = 0;
+      let totalDup = 0;
+      let totalRej = 0;
+      let totalBlocks = 0;
+      let lastUpload: AdminPdfUpload | null = null;
+      const collectedPreviews: Question[] = [];
+
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const file = selectedFiles[idx];
+        setUploadProgress(`Uploading ${idx + 1}/${selectedFiles.length}: ${file.name}`);
+        const res = await adminApi.uploadPdf({
+          file,
+          mode: uploadMode,
+          defaultTopic,
+          createRoom,
+          roomTitle: selectedFiles.length === 1 ? roomTitle.trim() : '',
+        });
+        totalAdded += res.upload.addedCount;
+        totalDup += res.upload.duplicateCount;
+        totalRej += res.upload.rejectedCount;
+        totalBlocks += res.upload.blocksFound;
+        lastUpload = res.upload;
+        if (collectedPreviews.length < 8) {
+          collectedPreviews.push(...res.previewQuestions.slice(0, 8 - collectedPreviews.length));
+        }
+      }
+
+      if (lastUpload) {
+        setUploadResult({
+          upload:
+            selectedFiles.length > 1
+              ? {
+                  ...lastUpload,
+                  filename: `${selectedFiles.length} files uploaded`,
+                  addedCount: totalAdded,
+                  duplicateCount: totalDup,
+                  rejectedCount: totalRej,
+                  blocksFound: totalBlocks,
+                }
+              : lastUpload,
+          previewQuestions: collectedPreviews,
+        });
+      }
+      setSelectedFiles([]);
       setRoomTitle('');
       await Promise.all([loadAdminData(), onQuestionsUpdated()]);
     } catch (err: any) {
       setUploadError(err?.message || 'PDF upload and extraction failed.');
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -276,6 +310,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <span>Refresh Data</span>
         </button>
       </div>
+
+      {overview?.storageMode === 'sqlite-ephemeral' && (
+        <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-2xl text-xs sm:text-sm">
+          <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">Temporary Vercel Storage Active:</span> Connect a Postgres database (Neon, Supabase, or Vercel Postgres setting <code className="font-mono bg-amber-100 px-1 rounded">POSTGRES_URL</code> or <code className="font-mono bg-amber-100 px-1 rounded">DATABASE_URL</code>) in your Vercel Project Environment Variables so user accounts, test scores, and uploaded PDFs persist permanently.
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-2xl text-sm">
@@ -617,29 +660,38 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <input
                   type="file"
                   accept=".pdf,.zip"
+                  multiple
                   className="hidden"
                   onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    setSelectedFile(f);
+                    const files = Array.from(e.target.files || []);
+                    setSelectedFiles(files);
                     setUploadError(null);
-                    if (f && !roomTitle) {
-                      setRoomTitle(f.name.replace(/\.(pdf|zip)$/i, '').replace(/[_-]+/g, ' ').trim());
+                    if (files.length === 1 && !roomTitle) {
+                      setRoomTitle(files[0].name.replace(/\.(pdf|zip)$/i, '').replace(/[_-]+/g, ' ').trim());
                     }
                   }}
                 />
                 <FileText className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
-                {selectedFile ? (
+                {selectedFiles.length > 0 ? (
                   <div>
-                    <p className="text-sm font-bold text-slate-900">{selectedFile.name}</p>
+                    <p className="text-sm font-bold text-slate-900">
+                      {selectedFiles.length === 1
+                        ? selectedFiles[0].name
+                        : `${selectedFiles.length} files selected (${selectedFiles.map((f) => f.name).slice(0, 3).join(', ')}${selectedFiles.length > 3 ? '...' : ''})`}
+                    </p>
                     <p className="text-xs text-emerald-700 font-semibold mt-1">
-                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Click to change file
+                      {(
+                        selectedFiles.reduce((acc, f) => acc + f.size, 0) /
+                        (1024 * 1024)
+                      ).toFixed(2)}{' '}
+                      MB total • Click to change selection
                     </p>
                   </div>
                 ) : (
                   <div>
                     <p className="text-sm font-bold text-slate-700">
-                      Click to select a <span className="text-emerald-700">.pdf</span> or{' '}
-                      <span className="text-indigo-700">.zip</span> question paper archive
+                      Click to select one or more <span className="text-emerald-700">.pdf</span> files or a{' '}
+                      <span className="text-indigo-700">.zip</span> archive
                     </p>
                     <p className="text-xs text-slate-400 mt-1">
                       Automatically decodes Bamini Tamil fonts, cleans formatting, matches Answer Keys, and skips duplicates.
@@ -724,13 +776,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               <button
                 type="submit"
-                disabled={uploading || !selectedFile}
+                disabled={uploading || selectedFiles.length === 0}
                 className="px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-700 hover:brightness-105 text-white font-bold rounded-xl text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 disabled:opacity-50"
               >
                 {uploading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Parsing PDF &amp; Decoding Tamil Questions...</span>
+                    <span>{uploadProgress || 'Parsing PDF & Decoding Tamil Questions...'}</span>
                   </>
                 ) : (
                   <>

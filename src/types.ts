@@ -49,6 +49,7 @@ export interface AdminOverview {
   uploadedPdfsCount: number;
   uploadedQuestionsCount: number;
   totalBankQuestions: number;
+  storageMode?: 'postgres' | 'sqlite-local' | 'sqlite-ephemeral';
 }
 
 export interface AdminUploadReport {
